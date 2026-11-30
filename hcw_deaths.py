@@ -58,9 +58,12 @@ def parse_rows(page_html):
         name_m, died_m = NAME_RE.search(body), DIED_RE.search(body)
         if not name_m:
             continue
+        name = html.unescape(urllib.parse.unquote_plus(name_m.group(1))).strip()
+        if not re.search(r"[A-Za-z0-9]", name):
+            continue  # placeholder row (e.g. "-" while a player's name is hidden/changing): never a real player
         full = len(tds) >= 5  # overall table: rank, name, level, xp; activity tables only have rank, name, score
         dead.append({
-            "name": html.unescape(urllib.parse.unquote_plus(name_m.group(1))),
+            "name": name,
             "rank": num(tds[1]) if full else 0,
             "level": num(tds[3]) if full else 0,
             "xp": num(tds[4]) if full else 0,
@@ -608,7 +611,7 @@ def run_once(args):
         ov = next((x for x in data.get("skills", []) if x["name"] == "Overall"), None)
         if ov and not d["rank"]:  # found on a boss table: take overall figures from the player's record
             d["rank"], d["level"], d["xp"] = ov["rank"], ov["level"], ov["xp"]
-        if not ov and not d["rank"]:
+        if not ov:
             # No hiscores record at all (lookup 404 / hidden or placeholder row such as "-"): a tweet would be
             # empty ("Rank 0 Overall with 0 XP"), so don't post it. Retry a few times in case it's a hiccup.
             print("no hiscores data for %r, not tweeting" % d["name"], file=sys.stderr)
