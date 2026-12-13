@@ -144,6 +144,18 @@ def death_key(d):
     return "%s|%s" % (d["name"].lower(), d["died"] if d["died"] != "unknown" else "")
 
 
+def death_id(ov):
+    """Identity of a death that survives a name change: the millisecond timestamp on the player's Overall record."""
+    t = ((ov or {}).get("death") or {}).get("timeStamp")
+    return "id:%s" % t if t else None
+
+
+def renamed_suspect(d, seen):
+    """True if this death shares its minute with an already-announced one that has no id on record
+    (its name had changed before ids were recorded)."""
+    return "orphan:" + d["died"] in seen
+
+
 LITE = "https://secure.runescape.com/m=hiscore_oldschool_hardcore_mains/index_lite.json?player="
 BOSS_TOP = 25  # list activities/bosses where the player ranks this high or better
 
@@ -619,6 +631,13 @@ def run_once(args):
                 fails[k] = fails.get(k, 0) + 1
                 save_failures(fails)
             continue
+        fp = death_id(ov)
+        if fp in seen or renamed_suspect(d, seen):
+            print("%s is an already-announced death under a new name, not tweeting" % d["name"])
+            seen.update(x for x in (k, fp) if x)
+            if args.post:
+                save_state(seen)
+            continue
         d["activities"] = top_activities(data)
         d["skills_top"] = top_skills(data)
         text = tweet_text(d)
@@ -638,7 +657,7 @@ def run_once(args):
                 continue
             fails.pop(k, None)
             save_failures(fails)
-        seen.add(k)
+        seen.update(x for x in (k, fp) if x)
         if args.post:
             save_state(seen)  # persist right after each post so a later crash can't cause a repost
     if first_run and not announce:
